@@ -1,854 +1,2090 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>HubDriver</title>
-<style>
-:root{
-  --bg:#0a0b0f; --panel:#13151c; --panel2:#1b1e28; --border:#2a2e3a;
-  --accent:#4f8cff; --accent2:#2563eb; --good:#22c55e; --bad:#ef4444; --warn:#f59e0b;
-  --text:#e8eaf0; --sub:#8a90a3;
-}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
-html,body{height:100%;margin:0;background:var(--bg);color:var(--text);
-  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
-  overscroll-behavior:none;touch-action:manipulation;user-select:none;-webkit-user-select:none;}
-body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);}
-#app{min-height:100vh;display:flex;flex-direction:column;}
-.hidden{display:none !important;}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>HubDriver</title>
+  <style>
+    /* ============================================================
+       CSS RESET & ROOT VARIABLES
+    ============================================================ */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
 
-/* top bar */
-#topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;
-  border-bottom:1px solid var(--border);background:var(--panel);position:sticky;top:0;z-index:50;}
-#topbar h1{font-size:16px;margin:0;font-weight:700;letter-spacing:.3px;}
-#status{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;padding:6px 10px;
-  border-radius:999px;background:var(--panel2);border:1px solid var(--border);}
-#statusDot{width:8px;height:8px;border-radius:50%;background:var(--sub);flex-shrink:0;}
-#status.disconnected #statusDot{background:var(--sub);}
-#status.connecting #statusDot{background:var(--warn);animation:pulse 1s infinite;}
-#status.connected #statusDot{background:var(--good);}
-#status.error #statusDot{background:var(--bad);}
-@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+    :root {
+      --accent: #FF6B00;
+      --accent-dark: #cc5500;
+      --bg: #FFFFFF;
+      --panel: #F5F5F5;
+      --border: #E0E0E0;
+      --text: #1A1A1A;
+      --text-muted: #757575;
+      --stop-red: #E53935;
+      --stop-dark: #b71c1c;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --shadow: 0 2px 8px rgba(0,0,0,0.12);
+      --shadow-lg: 0 4px 20px rgba(0,0,0,0.18);
+    }
 
-/* error banner */
-#errBanner{background:#3a1414;border-bottom:1px solid #5a1e1e;color:#ffb4b4;font-size:13px;
-  padding:10px 16px;display:none;white-space:pre-wrap;word-break:break-word;}
-#errBanner.show{display:block;}
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif;
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
 
-main{flex:1;padding:16px;max-width:720px;width:100%;margin:0 auto;}
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      outline: none;
+      -webkit-tap-highlight-color: transparent;
+    }
 
-/* step cards */
-.card{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:18px;margin-bottom:14px;}
-.card h2{font-size:14px;text-transform:uppercase;letter-spacing:.08em;color:var(--sub);margin:0 0 14px;
-  display:flex;align-items:center;gap:8px;}
-.stepnum{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;
-  background:var(--accent);color:#fff;font-size:12px;font-weight:800;}
+    input, select, textarea {
+      font-family: inherit;
+    }
 
-.choice-row{display:flex;gap:10px;margin-bottom:14px;}
-.choice{flex:1;padding:14px 10px;border-radius:12px;border:1.5px solid var(--border);background:var(--panel2);
-  text-align:center;font-weight:700;font-size:14px;cursor:pointer;}
-.choice.active{border-color:var(--accent);background:rgba(79,140,255,.15);color:var(--accent);}
+    /* ============================================================
+       SCREEN MANAGEMENT
+    ============================================================ */
+    .screen {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
 
-.motor-row{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap;}
-.motor-row .label{width:92px;font-size:13px;color:var(--sub);font-weight:600;flex-shrink:0;}
-.port-select{display:flex;gap:6px;flex-wrap:wrap;}
-.port-btn{width:36px;height:36px;border-radius:9px;border:1.5px solid var(--border);background:var(--panel2);
-  color:var(--text);font-weight:800;font-size:13px;cursor:pointer;}
-.port-btn.active{border-color:var(--accent);background:var(--accent);color:#fff;}
-.port-btn:disabled{opacity:.25;cursor:not-allowed;}
-.invert-btn{margin-left:auto;padding:8px 12px;border-radius:9px;border:1.5px solid var(--border);
-  background:var(--panel2);color:var(--sub);font-size:12px;font-weight:700;cursor:pointer;}
-.invert-btn.active{border-color:var(--warn);color:var(--warn);background:rgba(245,158,11,.12);}
+    .screen.active {
+      display: flex;
+    }
 
-.attach-slot{border:1px dashed var(--border);border-radius:12px;padding:12px;margin-bottom:10px;}
-.attach-slot .motor-row{margin-bottom:0;}
-.attach-name{width:100%;margin-bottom:10px;background:var(--panel2);border:1.5px solid var(--border);
-  border-radius:9px;padding:9px 10px;color:var(--text);font-size:14px;}
+    /* ============================================================
+       SETUP WIZARD SCREEN
+    ============================================================ */
+    #screen-setup {
+      background: var(--bg);
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
 
-textarea#genCode{width:100%;min-height:220px;background:#0d0f14;border:1px solid var(--border);border-radius:12px;
-  color:#9fe59f;font-family:'SF Mono',Menlo,Consolas,monospace;font-size:12px;padding:12px;white-space:pre;
-  overflow:auto;resize:vertical;}
+    .setup-header {
+      padding: 20px 20px 0;
+      position: sticky;
+      top: 0;
+      background: var(--bg);
+      z-index: 10;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 16px;
+    }
 
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:14px 18px;border-radius:12px;
-  border:none;font-weight:800;font-size:15px;cursor:pointer;width:100%;}
-.btn-primary{background:var(--accent);color:#fff;}
-.btn-primary:active{background:var(--accent2);}
-.btn-secondary{background:var(--panel2);color:var(--text);border:1.5px solid var(--border);}
-.btn-row{display:flex;gap:10px;margin-top:16px;}
-.btn-row .btn{width:auto;flex:1;}
-.btn-copied{background:var(--good) !important;}
+    .setup-header h1 {
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: -0.5px;
+    }
 
-.hint{font-size:12px;color:var(--sub);line-height:1.5;margin-top:4px;}
+    .setup-header p {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
 
-/* drive screen */
-#driveScreen{position:fixed;inset:0;background:var(--bg);z-index:100;display:none;flex-direction:column;}
-#driveScreen.show{display:flex;}
-#driveTop{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;
-  border-bottom:1px solid var(--border);flex-shrink:0;}
-#driveTop .btn{width:auto;padding:8px 14px;font-size:13px;}
-#driveArea{flex:1;display:flex;position:relative;touch-action:none;}
-.pad-half{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;}
-.pad-half.left{border-right:1px solid var(--border);}
+    /* Step progress bar */
+    .step-progress {
+      display: flex;
+      align-items: center;
+      gap: 0;
+      margin-top: 14px;
+      padding-bottom: 2px;
+    }
 
-/* joystick */
-#joyBase{width:min(46vw,220px);height:min(46vw,220px);border-radius:50%;background:var(--panel);
-  border:2px solid var(--border);position:relative;touch-action:none;}
-#joyKnob{width:38%;height:38%;border-radius:50%;background:var(--accent);position:absolute;top:50%;left:50%;
-  transform:translate(-50%,-50%);box-shadow:0 4px 14px rgba(79,140,255,.5);pointer-events:none;}
-#speedWrap{width:min(46vw,220px);margin-top:18px;}
-#speedWrap label{font-size:11px;color:var(--sub);font-weight:700;display:block;margin-bottom:6px;text-align:center;}
-input[type=range]{width:100%;accent-color:var(--accent);}
-#speedVal{text-align:center;font-size:12px;color:var(--accent);font-weight:800;margin-top:2px;}
+    .step-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--border);
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.25s, color 0.25s;
+      flex-shrink: 0;
+    }
 
-/* right pad - attachments */
-.attach-grid{display:flex;flex-direction:column;gap:14px;width:min(80vw,260px);}
-.attach-ctrl{display:flex;flex-direction:column;align-items:center;gap:6px;}
-.attach-ctrl .name{font-size:12px;color:var(--sub);font-weight:700;}
-.hold-row{display:flex;gap:10px;width:100%;}
-.hold-btn{flex:1;padding:18px 0;border-radius:14px;border:1.5px solid var(--border);background:var(--panel2);
-  color:var(--text);font-weight:800;font-size:20px;touch-action:none;user-select:none;}
-.hold-btn:active,.hold-btn.pressed{background:var(--accent);border-color:var(--accent);color:#fff;}
+    .step-dot.active {
+      background: var(--accent);
+      color: #fff;
+    }
 
-#estop{position:absolute;bottom:env(safe-area-inset-bottom,14px);right:14px;width:84px;height:84px;
-  border-radius:50%;background:var(--bad);color:#fff;font-weight:900;font-size:13px;border:3px solid #ffffff22;
-  box-shadow:0 6px 20px rgba(239,68,68,.5);touch-action:none;z-index:10;}
-#estop:active{background:#b91c1c;}
+    .step-dot.done {
+      background: #4CAF50;
+      color: #fff;
+    }
 
-/* dpad fallback (shown if 'DPad' mode chosen, default we ship joystick) */
-.dpad{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(3,64px);gap:6px;}
-.dpad .hold-btn{padding:0;display:flex;align-items:center;justify-content:center;border-radius:12px;}
-.dpad .empty{visibility:hidden;}
+    .step-line {
+      flex: 1;
+      height: 2px;
+      background: var(--border);
+      transition: background 0.25s;
+    }
 
-footer.credits{font-size:11px;color:var(--sub);text-align:center;padding:18px 16px 30px;line-height:1.6;}
-</style>
+    .step-line.done {
+      background: #4CAF50;
+    }
+
+    /* Step panels */
+    .step-panel {
+      display: none;
+      padding: 20px;
+      flex-direction: column;
+      gap: 16px;
+      flex: 1;
+    }
+
+    .step-panel.active {
+      display: flex;
+    }
+
+    .step-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .step-desc {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: -8px;
+    }
+
+    /* Form fields */
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .field-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field-row label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .field-row select,
+    .field-row input[type="number"],
+    .field-row input[type="text"] {
+      width: 100%;
+      padding: 11px 14px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--panel);
+      color: var(--text);
+      font-size: 15px;
+      appearance: none;
+      -webkit-appearance: none;
+      transition: border-color 0.2s;
+    }
+
+    .field-row select:focus,
+    .field-row input:focus {
+      border-color: var(--accent);
+      outline: none;
+    }
+
+    .field-inline {
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+    }
+
+    .field-inline .field-row {
+      flex: 1;
+    }
+
+    /* Motor card */
+    .motor-card {
+      background: var(--panel);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      border: 1.5px solid var(--border);
+    }
+
+    .motor-card-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    /* Checkbox toggle */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .toggle-row span {
+      font-size: 14px;
+      color: var(--text-muted);
+    }
+
+    .toggle {
+      position: relative;
+      width: 44px;
+      height: 26px;
+      flex-shrink: 0;
+    }
+
+    .toggle input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+      position: absolute;
+    }
+
+    .toggle-track {
+      position: absolute;
+      inset: 0;
+      border-radius: 13px;
+      background: var(--border);
+      transition: background 0.2s;
+      cursor: pointer;
+    }
+
+    .toggle-thumb {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+      transition: transform 0.2s;
+      pointer-events: none;
+    }
+
+    .toggle input:checked ~ .toggle-track {
+      background: var(--accent);
+    }
+
+    .toggle input:checked ~ .toggle-thumb {
+      transform: translateX(18px);
+    }
+
+    /* Drivetrain option card */
+    .drivetrain-option {
+      background: var(--panel);
+      border: 2px solid var(--accent);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .drivetrain-icon {
+      width: 48px;
+      height: 48px;
+      background: var(--accent);
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      flex-shrink: 0;
+    }
+
+    .drivetrain-label h3 {
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .drivetrain-label p {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .drivetrain-coming-soon {
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      opacity: 0.5;
+    }
+
+    .drivetrain-coming-soon .drivetrain-icon {
+      background: var(--border);
+    }
+
+    /* Color picker */
+    .color-preview-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .color-swatch {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 3px solid var(--border);
+      flex-shrink: 0;
+      transition: background 0.1s;
+    }
+
+    input[type="color"] {
+      width: 56px;
+      height: 48px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--panel);
+      padding: 4px;
+      cursor: pointer;
+    }
+
+    /* Hub code textarea */
+    .code-container {
+      position: relative;
+      background: #1e1e2e;
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .code-textarea {
+      width: 100%;
+      min-height: 280px;
+      padding: 14px;
+      background: transparent;
+      color: #cdd6f4;
+      font-family: 'SF Mono', 'Fira Code', 'Fira Mono', 'Courier New', monospace;
+      font-size: 12px;
+      line-height: 1.6;
+      border: none;
+      resize: vertical;
+      white-space: pre;
+      overflow-x: auto;
+    }
+
+    .code-textarea:focus {
+      outline: none;
+    }
+
+    .copy-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: rgba(255,255,255,0.15);
+      color: #cdd6f4;
+      border: none;
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .copy-btn:active {
+      background: rgba(255,255,255,0.3);
+    }
+
+    .code-instructions {
+      background: #FFF3E0;
+      border: 1px solid #FFB74D;
+      border-radius: var(--radius-sm);
+      padding: 12px;
+      font-size: 13px;
+      color: #E65100;
+      line-height: 1.5;
+    }
+
+    /* Navigation buttons */
+    .step-nav {
+      display: flex;
+      gap: 10px;
+      padding: 16px 20px;
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+      position: sticky;
+      bottom: 0;
+    }
+
+    .btn-primary {
+      flex: 1;
+      padding: 14px;
+      background: var(--accent);
+      color: #fff;
+      border-radius: var(--radius);
+      font-size: 16px;
+      font-weight: 700;
+      border: none;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .btn-primary:active {
+      background: var(--accent-dark);
+      transform: scale(0.98);
+    }
+
+    .btn-secondary {
+      padding: 14px 20px;
+      background: var(--panel);
+      color: var(--text);
+      border-radius: var(--radius);
+      font-size: 16px;
+      font-weight: 600;
+      border: 1.5px solid var(--border);
+      cursor: pointer;
+      transition: background 0.2s;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .btn-secondary:active {
+      background: var(--border);
+    }
+
+    /* ============================================================
+       DRIVE SCREEN
+    ============================================================ */
+    #screen-drive {
+      background: var(--bg);
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top bar */
+    .drive-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      min-height: 52px;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .app-name {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--accent);
+      letter-spacing: -0.5px;
+    }
+
+    .settings-btn {
+      background: none;
+      border: none;
+      padding: 4px;
+      color: var(--text-muted);
+      font-size: 20px;
+      cursor: pointer;
+      line-height: 1;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* BLE status */
+    .ble-status {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .ble-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #9E9E9E;
+      flex-shrink: 0;
+      transition: background 0.3s;
+    }
+
+    .ble-dot.connecting {
+      background: #FFC107;
+      animation: pulse-dot 1s ease-in-out infinite;
+    }
+
+    .ble-dot.connected {
+      background: #4CAF50;
+    }
+
+    .ble-dot.running {
+      background: #4CAF50;
+    }
+
+    .ble-dot.error {
+      background: var(--stop-red);
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.8); }
+    }
+
+    .ble-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    /* Connect button */
+    .connect-btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 20px;
+      padding: 6px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.2s;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .connect-btn:active {
+      background: var(--accent-dark);
+    }
+
+    .connect-btn:disabled {
+      background: var(--border);
+      color: var(--text-muted);
+      cursor: default;
+    }
+
+    /* Error banner */
+    .error-banner {
+      display: none;
+      padding: 10px 16px;
+      background: #FFEBEE;
+      border-bottom: 1px solid #FFCDD2;
+      color: var(--stop-red);
+      font-size: 13px;
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+
+    .error-banner.visible {
+      display: block;
+    }
+
+    /* Main drive area */
+    .drive-main {
+      flex: 1;
+      display: flex;
+      flex-direction: row;
+      gap: 0;
+      overflow: hidden;
+      padding: 10px;
+      gap: 10px;
+    }
+
+    /* Left side - joystick */
+    .drive-left {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    /* Joystick */
+    .joystick-container {
+      position: relative;
+      width: 180px;
+      height: 180px;
+      flex-shrink: 0;
+    }
+
+    .joystick-track {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: var(--panel);
+      border: 3px solid var(--border);
+      touch-action: none;
+    }
+
+    /* Horizontal guide line */
+    .joystick-track::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 10%;
+      width: 80%;
+      height: 2px;
+      background: var(--border);
+      transform: translateY(-50%);
+      border-radius: 1px;
+    }
+
+    .joystick-thumb {
+      position: absolute;
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 3px 12px rgba(0,0,0,0.25);
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      transition: none;
+      pointer-events: none;
+    }
+
+    .joystick-thumb.snapping {
+      transition: transform 0.15s ease-out;
+    }
+
+    .steer-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    .steer-value {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--accent);
+      text-align: center;
+      min-width: 60px;
+    }
+
+    /* Right side */
+    .drive-right {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    /* Drive buttons */
+    .drive-buttons {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 100%;
+      max-width: 160px;
+    }
+
+    .drive-btn {
+      width: 100%;
+      height: 68px;
+      border-radius: var(--radius);
+      background: var(--panel);
+      border: 2px solid var(--border);
+      font-size: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: none;
+      transition: background 0.1s, border-color 0.1s, transform 0.05s;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .drive-btn:active,
+    .drive-btn.pressed {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      transform: scale(0.97);
+    }
+
+    .speed-display {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    .speed-value {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--accent);
+    }
+
+    /* Attachment button */
+    .attach-btn {
+      width: 100%;
+      max-width: 160px;
+      height: 56px;
+      border-radius: var(--radius);
+      background: var(--panel);
+      border: 2px solid var(--border);
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      touch-action: none;
+      transition: background 0.1s, border-color 0.1s, color 0.1s;
+      -webkit-tap-highlight-color: transparent;
+      cursor: pointer;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      padding: 0 12px;
+    }
+
+    .attach-btn.pressed {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    /* STOP button */
+    .stop-row {
+      padding: 10px;
+      flex-shrink: 0;
+    }
+
+    .stop-btn {
+      width: 100%;
+      height: 60px;
+      background: var(--stop-red);
+      color: #fff;
+      border-radius: var(--radius);
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 2px;
+      border: none;
+      cursor: pointer;
+      touch-action: none;
+      transition: background 0.1s, transform 0.05s;
+      -webkit-tap-highlight-color: transparent;
+      box-shadow: 0 3px 10px rgba(229,57,53,0.4);
+    }
+
+    .stop-btn:active {
+      background: var(--stop-dark);
+      transform: scale(0.98);
+    }
+
+    /* ============================================================
+       SETTINGS MODAL
+    ============================================================ */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 100;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .modal-overlay.open {
+      display: flex;
+    }
+
+    .modal-sheet {
+      background: var(--bg);
+      border-radius: 20px 20px 0 0;
+      width: 100%;
+      max-height: 80vh;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-handle {
+      width: 40px;
+      height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      margin: 0 auto 10px;
+    }
+
+    .modal-title {
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .modal-btn {
+      width: 100%;
+      padding: 14px;
+      border-radius: var(--radius);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .modal-btn-primary {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+    }
+
+    .modal-btn-secondary {
+      background: var(--panel);
+      color: var(--text);
+      border: 1.5px solid var(--border);
+    }
+
+    .modal-btn-danger {
+      background: #FFEBEE;
+      color: var(--stop-red);
+      border: 1.5px solid #FFCDD2;
+    }
+
+    /* ============================================================
+       UTILITY CLASSES
+    ============================================================ */
+    .hidden {
+      display: none !important;
+    }
+
+    .text-muted {
+      color: var(--text-muted);
+    }
+
+    .text-sm {
+      font-size: 13px;
+    }
+
+    /* ============================================================
+       RESPONSIVE TWEAKS FOR LARGER PHONES
+    ============================================================ */
+    @media (min-height: 700px) {
+      .joystick-container {
+        width: 200px;
+        height: 200px;
+      }
+      .drive-btn {
+        height: 80px;
+      }
+      .stop-btn {
+        height: 68px;
+      }
+    }
+
+    @media (min-width: 400px) {
+      .drive-buttons {
+        max-width: 180px;
+      }
+      .attach-btn {
+        max-width: 180px;
+      }
+    }
+  </style>
 </head>
 <body>
-<div id="app">
 
-  <div id="topbar">
-    <h1>HubDriver</h1>
-    <div id="status" class="disconnected"><span id="statusDot"></span><span id="statusText">Disconnected</span></div>
-  </div>
-  <div id="errBanner"></div>
+  <!-- ============================================================
+       SETUP WIZARD SCREEN
+  ============================================================ -->
+  <div id="screen-setup" class="screen">
+    <div class="setup-header">
+      <h1>HubDriver</h1>
+      <p>Configure your LEGO SPIKE Prime robot</p>
 
-  <main id="wizard">
-
-    <!-- STEP 1: DRIVETRAIN -->
-    <section class="card" id="step1">
-      <h2><span class="stepnum">1</span>Drivetrain</h2>
-      <div class="choice-row">
-        <div class="choice active" data-drive="tank">Tank Drive</div>
-        <div class="choice" data-drive="car">Car (Steering)</div>
+      <!-- Step progress stepper -->
+      <div class="step-progress" id="stepProgress">
+        <div class="step-dot active" id="dot-1">1</div>
+        <div class="step-line" id="line-1"></div>
+        <div class="step-dot" id="dot-2">2</div>
+        <div class="step-line" id="line-2"></div>
+        <div class="step-dot" id="dot-3">3</div>
+        <div class="step-line" id="line-3"></div>
+        <div class="step-dot" id="dot-4">4</div>
       </div>
-
-      <div id="tankRows">
-        <div class="motor-row">
-          <span class="label">Left motor</span>
-          <div class="port-select" data-portgroup="left"></div>
-          <button class="invert-btn" data-inv="left">Invert</button>
-        </div>
-        <div class="motor-row">
-          <span class="label">Right motor</span>
-          <div class="port-select" data-portgroup="right"></div>
-          <button class="invert-btn" data-inv="right">Invert</button>
-        </div>
-      </div>
-
-      <div id="carRows" class="hidden">
-        <div class="motor-row">
-          <span class="label">Drive motor</span>
-          <div class="port-select" data-portgroup="drive"></div>
-          <button class="invert-btn" data-inv="drive">Invert</button>
-        </div>
-        <div class="motor-row">
-          <span class="label">Steering</span>
-          <div class="port-select" data-portgroup="steer"></div>
-          <button class="invert-btn" data-inv="steer">Invert</button>
-        </div>
-      </div>
-      <p class="hint">Tap a port letter to assign it. Used ports grey out on other rows.</p>
-    </section>
-
-    <!-- STEP 2: ATTACHMENTS -->
-    <section class="card" id="step2">
-      <h2><span class="stepnum">2</span>Attachments <span style="font-weight:400;color:var(--sub);text-transform:none;letter-spacing:0;">(optional, up to 2)</span></h2>
-
-      <div class="attach-slot">
-        <input class="attach-name" id="attach1Name" placeholder="Attachment 1 name (e.g. Claw)" value="Claw">
-        <div class="motor-row">
-          <span class="label">Port</span>
-          <div class="port-select" data-portgroup="attach1"></div>
-          <button class="invert-btn" data-inv="attach1">Invert</button>
-        </div>
-      </div>
-
-      <div class="attach-slot">
-        <input class="attach-name" id="attach2Name" placeholder="Attachment 2 name (e.g. Lift)" value="Lift">
-        <div class="motor-row">
-          <span class="label">Port</span>
-          <div class="port-select" data-portgroup="attach2"></div>
-          <button class="invert-btn" data-inv="attach2">Invert</button>
-        </div>
-      </div>
-      <p class="hint">Leave a port unassigned to skip that attachment.</p>
-    </section>
-
-    <!-- STEP 3: CODE -->
-    <section class="card" id="step3">
-      <h2><span class="stepnum">3</span>Hub Code</h2>
-      <p class="hint" style="margin-top:0;margin-bottom:10px;">Paste this into code.pybricks.com, flash it to your hub once. It runs a tiny UART command loop that this app talks to over Bluetooth.</p>
-      <textarea id="genCode" readonly spellcheck="false"></textarea>
-      <div class="btn-row">
-        <button class="btn btn-secondary" id="copyBtn">Copy Hub Code</button>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2><span class="stepnum">4</span>Connect &amp; Drive</h2>
-      <p class="hint" style="margin-top:0;margin-bottom:12px;">Make sure the hub is running the code above and is powered on.</p>
-      <button class="btn btn-primary" id="connectBtn">Connect to Hub</button>
-    </section>
-
-    <footer class="credits">Unofficial fan tool for LEGO® Education SPIKE™ Prime running Pybricks firmware.<br>Not affiliated with LEGO, Pybricks, or Microsoft/Xbox.</footer>
-  </main>
-
-  <!-- DRIVE SCREEN -->
-  <div id="driveScreen">
-    <div id="driveTop">
-      <button class="btn btn-secondary" id="backBtn">&larr; Setup</button>
-      <div id="statusMini" class="disconnected" style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;">
-        <span id="statusDotMini" style="width:8px;height:8px;border-radius:50%;background:var(--sub);"></span>
-        <span id="statusTextMini">Disconnected</span>
-      </div>
-      <button class="btn btn-secondary" id="reconnectBtn">Reconnect</button>
     </div>
-    <div id="driveArea">
-      <div class="pad-half left">
-        <div id="joyBase"><div id="joyKnob"></div></div>
-        <div id="speedWrap">
-          <label>SPEED</label>
-          <input type="range" id="speedSlider" min="25" max="100" value="70">
-          <div id="speedVal">70%</div>
+
+    <!-- Step 1: Drivetrain Type -->
+    <div class="step-panel active" id="step-1">
+      <div class="step-title">Drivetrain Type</div>
+      <div class="step-desc">Choose how your robot drives</div>
+
+      <div class="drivetrain-option">
+        <div class="drivetrain-icon">🚗</div>
+        <div class="drivetrain-label">
+          <h3>Car</h3>
+          <p>Rear-wheel drive with front steering motor</p>
         </div>
       </div>
-      <div class="pad-half right">
-        <div class="attach-grid" id="attachGrid"></div>
+
+      <div class="drivetrain-coming-soon">
+        <div class="drivetrain-icon">🦾</div>
+        <div class="drivetrain-label">
+          <h3>Tank</h3>
+          <p style="color:#9E9E9E">Coming soon — differential steering</p>
+        </div>
       </div>
-      <button id="estop">STOP</button>
+    </div>
+
+    <!-- Step 2: Motor Ports -->
+    <div class="step-panel" id="step-2">
+      <div class="step-title">Motor Ports</div>
+      <div class="step-desc">Assign motors to hub ports and configure inversion</div>
+
+      <div class="motor-card">
+        <div class="motor-card-title">🔴 Left Drive Motor</div>
+        <div class="field-row">
+          <label>Port</label>
+          <select id="portLeftDrive">
+            <option value="A" selected>Port A</option>
+            <option value="B">Port B</option>
+            <option value="C">Port C</option>
+            <option value="D">Port D</option>
+            <option value="E">Port E</option>
+            <option value="F">Port F</option>
+          </select>
+        </div>
+        <div class="toggle-row">
+          <label class="toggle">
+            <input type="checkbox" id="invertLeftDrive">
+            <div class="toggle-track"></div>
+            <div class="toggle-thumb"></div>
+          </label>
+          <span>Inverted (reverse positive direction)</span>
+        </div>
+      </div>
+
+      <div class="motor-card">
+        <div class="motor-card-title">🔵 Right Drive Motor</div>
+        <div class="field-row">
+          <label>Port</label>
+          <select id="portRightDrive">
+            <option value="A">Port A</option>
+            <option value="B" selected>Port B</option>
+            <option value="C">Port C</option>
+            <option value="D">Port D</option>
+            <option value="E">Port E</option>
+            <option value="F">Port F</option>
+          </select>
+        </div>
+        <div class="toggle-row">
+          <label class="toggle">
+            <input type="checkbox" id="invertRightDrive">
+            <div class="toggle-track"></div>
+            <div class="toggle-thumb"></div>
+          </label>
+          <span>Inverted (reverse positive direction)</span>
+        </div>
+      </div>
+
+      <div class="motor-card">
+        <div class="motor-card-title">🟢 Steering Motor</div>
+        <div class="field-inline">
+          <div class="field-row">
+            <label>Port</label>
+            <select id="portSteering">
+              <option value="A">Port A</option>
+              <option value="B">Port B</option>
+              <option value="C" selected>Port C</option>
+              <option value="D">Port D</option>
+              <option value="E">Port E</option>
+              <option value="F">Port F</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <label>Max Steer (°)</label>
+            <input type="number" id="maxSteer" value="20" min="5" max="90">
+          </div>
+        </div>
+        <div class="toggle-row">
+          <label class="toggle">
+            <input type="checkbox" id="invertSteering">
+            <div class="toggle-track"></div>
+            <div class="toggle-thumb"></div>
+          </label>
+          <span>Inverted</span>
+        </div>
+      </div>
+
+      <div class="motor-card">
+        <div class="motor-card-title">🟡 Attachment Motor</div>
+        <div class="field-inline">
+          <div class="field-row">
+            <label>Port</label>
+            <select id="portAttachment">
+              <option value="A">Port A</option>
+              <option value="B">Port B</option>
+              <option value="C">Port C</option>
+              <option value="D">Port D</option>
+              <option value="E" selected>Port E</option>
+              <option value="F">Port F</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <label>Name</label>
+            <input type="text" id="attachName" value="Arm" placeholder="Arm" maxlength="12">
+          </div>
+        </div>
+        <div class="toggle-row">
+          <label class="toggle">
+            <input type="checkbox" id="invertAttachment">
+            <div class="toggle-track"></div>
+            <div class="toggle-thumb"></div>
+          </label>
+          <span>Inverted</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 3: Accent Color -->
+    <div class="step-panel" id="step-3">
+      <div class="step-title">Accent Color</div>
+      <div class="step-desc">Choose the app's highlight color</div>
+
+      <div class="field-row">
+        <label>App accent color</label>
+        <div class="color-preview-row">
+          <div class="color-swatch" id="colorSwatch"></div>
+          <input type="color" id="accentColor" value="#FF6B00">
+          <span style="font-size:14px; color: var(--text-muted);">Tap to pick</span>
+        </div>
+      </div>
+
+      <div style="background: var(--panel); border-radius: var(--radius); padding: 16px; border: 1.5px solid var(--border);">
+        <p style="font-size: 13px; color: var(--text-muted);">Preview — your buttons will look like this:</p>
+        <div style="margin-top: 12px; display: flex; gap: 10px;">
+          <div id="previewBtn" style="background: var(--accent); color: #fff; border-radius: 8px; padding: 10px 18px; font-size: 14px; font-weight: 700;">Drive</div>
+          <div id="previewStop" style="background: #E53935; color: #fff; border-radius: 8px; padding: 10px 18px; font-size: 14px; font-weight: 700;">STOP</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 4: Generated Hub Code -->
+    <div class="step-panel" id="step-4">
+      <div class="step-title">Hub Code</div>
+      <div class="step-desc">Copy this program to your SPIKE Prime hub</div>
+
+      <div class="code-instructions">
+        📋 Paste this into <strong>code.pybricks.com</strong> and run it on your hub before connecting.
+      </div>
+
+      <div class="code-container">
+        <textarea class="code-textarea" id="hubCodeTextarea" readonly spellcheck="false"></textarea>
+        <button class="copy-btn" id="copyCodeBtn">Copy</button>
+      </div>
+    </div>
+
+    <!-- Navigation buttons -->
+    <div class="step-nav">
+      <button class="btn-secondary hidden" id="btnBack" onclick="wizardBack()">Back</button>
+      <button class="btn-primary" id="btnNext" onclick="wizardNext()">Next →</button>
     </div>
   </div>
 
-</div>
+  <!-- ============================================================
+       DRIVE SCREEN
+  ============================================================ -->
+  <div id="screen-drive" class="screen">
 
-<script>
-(function(){
-'use strict';
+    <!-- Top bar -->
+    <div class="drive-topbar">
+      <div class="topbar-left">
+        <span class="app-name">HubDriver</span>
+        <button class="settings-btn" id="settingsBtn" onclick="openSettingsModal()" title="Settings">⚙️</button>
+      </div>
+      <div class="topbar-right">
+        <div class="ble-status">
+          <div class="ble-dot" id="bleDot"></div>
+          <span class="ble-label" id="bleLabel">Disconnected</span>
+        </div>
+        <button class="connect-btn" id="connectBtn" onclick="handleConnectBtn()">Connect</button>
+      </div>
+    </div>
 
-/* ---------- state ---------- */
-var PORTS = ['A','B','C','D','E','F'];
-var state = {
-  drive: 'tank', // 'tank' | 'car'
-  ports: { left:null, right:null, drive:null, steer:null, attach1:null, attach2:null },
-  inv:   { left:false, right:false, drive:false, steer:false, attach1:false, attach2:false },
-  names: { attach1:'Claw', attach2:'Lift' }
-};
+    <!-- Error banner -->
+    <div class="error-banner" id="errorBanner"></div>
 
-var els = {};
+    <!-- Main drive area -->
+    <div class="drive-main">
 
-/* ---------- BLE protocol constants ---------- */
-var PYBRICKS_SERVICE_UUID = 'c5f50001-8280-46da-89f4-6d8051e4aeef';
-var UART_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
-var UART_TX_UUID = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'; // write (app -> hub)
-var UART_RX_UUID = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // notify (hub -> app), unused but kept for future
+      <!-- LEFT: Joystick -->
+      <div class="drive-left">
+        <div class="joystick-container" id="joystickContainer">
+          <div class="joystick-track" id="joystickTrack">
+            <div class="joystick-thumb" id="joystickThumb"></div>
+          </div>
+        </div>
+        <div class="steer-label">Steering</div>
+        <div class="steer-value" id="steerDisplay">0°</div>
+      </div>
 
-var ble = {
-  device: null,
-  server: null,
-  txChar: null,
-  connected: false
-};
+      <!-- RIGHT: Drive controls -->
+      <div class="drive-right">
+        <div class="drive-buttons">
+          <button class="drive-btn" id="btnForward" data-dir="forward">▲</button>
+          <div style="text-align:center;">
+            <div class="speed-display">Speed</div>
+            <div class="speed-value" id="speedDisplay">0</div>
+          </div>
+          <button class="drive-btn" id="btnReverse" data-dir="reverse">▼</button>
+        </div>
+        <button class="attach-btn" id="attachBtn">Arm</button>
+      </div>
+    </div>
 
-/* ---------- utils ---------- */
-function $(id){ return document.getElementById(id); }
-function qsa(sel, ctx){ return Array.prototype.slice.call((ctx||document).querySelectorAll(sel)); }
+    <!-- STOP button row -->
+    <div class="stop-row">
+      <button class="stop-btn" id="stopBtn">■ STOP</button>
+    </div>
+  </div>
 
-function showError(msg){
-  var b = $('errBanner');
-  b.textContent = msg;
-  b.classList.add('show');
-}
-function clearError(){
-  var b = $('errBanner');
-  b.classList.remove('show');
-  b.textContent = '';
-}
+  <!-- ============================================================
+       SETTINGS MODAL
+  ============================================================ -->
+  <div class="modal-overlay" id="settingsModal" onclick="closeSettingsModal(event)">
+    <div class="modal-sheet">
+      <div class="modal-handle"></div>
+      <div class="modal-title">Settings</div>
+      <button class="modal-btn modal-btn-primary" onclick="goToSetup()">⚙️ Reconfigure Robot</button>
+      <button class="modal-btn modal-btn-secondary" onclick="closeSettingsModal()">Cancel</button>
+      <button class="modal-btn modal-btn-danger" onclick="clearConfigAndSetup()">🗑️ Reset All Settings</button>
+    </div>
+  </div>
 
-function setStatus(mode, text){
-  ['status','statusMini'].forEach(function(id){
-    var el = $(id);
-    if(!el) return;
-    el.className = mode;
-  });
-  $('statusText').textContent = text;
-  $('statusTextMini').textContent = text;
-}
+  <script>
+    /* ============================================================
+       CONFIGURATION & STATE
+    ============================================================ */
 
-/* ---------- port picker UI ---------- */
-function usedPortsExcept(group){
-  var used = [];
-  Object.keys(state.ports).forEach(function(g){
-    if(g !== group && state.ports[g]) used.push(state.ports[g]);
-  });
-  return used;
-}
+    // Default configuration values
+    const DEFAULT_CONFIG = {
+      drivetrain: 'car',
+      portLeftDrive: 'A',
+      portRightDrive: 'B',
+      portSteering: 'C',
+      portAttachment: 'E',
+      invertLeftDrive: false,
+      invertRightDrive: false,
+      invertSteering: false,
+      invertAttachment: false,
+      maxSteer: 20,
+      attachName: 'Arm',
+      accentColor: '#FF6B00'
+    };
 
-function buildPortGroup(group){
-  var container = document.querySelector('[data-portgroup="'+group+'"]');
-  container.innerHTML = '';
-  PORTS.forEach(function(p){
-    var btn = document.createElement('button');
-    btn.className = 'port-btn';
-    btn.textContent = p;
-    btn.type = 'button';
-    btn.addEventListener('click', function(){
-      if(btn.disabled) return;
-      state.ports[group] = (state.ports[group] === p) ? null : p;
-      refreshPortUI();
-      regenerateCode();
-    });
-    container.appendChild(btn);
-  });
-}
+    // Current loaded config (merged with defaults)
+    let config = { ...DEFAULT_CONFIG };
 
-function refreshPortUI(){
-  Object.keys(state.ports).forEach(function(group){
-    var container = document.querySelector('[data-portgroup="'+group+'"]');
-    if(!container) return;
-    var used = usedPortsExcept(group);
-    qsa('.port-btn', container).forEach(function(btn){
-      var p = btn.textContent;
-      btn.classList.toggle('active', state.ports[group] === p);
-      btn.disabled = used.indexOf(p) !== -1 && state.ports[group] !== p;
-    });
-  });
-}
+    // BLE connection state
+    const ble = {
+      device: null,
+      server: null,
+      service: null,
+      controlChar: null,
+      capChar: null,
+      maxWriteSize: 20,
+      connected: false,
+      programRunning: false,
+      queue: null
+    };
 
-function wireInvertButtons(){
-  qsa('.invert-btn').forEach(function(btn){
-    var key = btn.getAttribute('data-inv');
-    btn.addEventListener('click', function(){
-      state.inv[key] = !state.inv[key];
-      btn.classList.toggle('active', state.inv[key]);
-      regenerateCode();
-    });
-  });
-}
+    // Drive control state
+    const driveState = {
+      steerAngle: 0,
+      driveSpeed: 0,
+      attachActive: false,
+      joystickActive: false,
+      forwardActive: false,
+      reverseActive: false,
+      keepaliveInterval: null,
+      lastSendTime: 0
+    };
 
-function wireDriveChoice(){
-  qsa('.choice').forEach(function(c){
-    c.addEventListener('click', function(){
-      qsa('.choice').forEach(function(x){ x.classList.remove('active'); });
-      c.classList.add('active');
-      state.drive = c.getAttribute('data-drive');
-      $('tankRows').classList.toggle('hidden', state.drive !== 'tank');
-      $('carRows').classList.toggle('hidden', state.drive !== 'car');
-      regenerateCode();
-    });
-  });
-}
+    // Wizard step state
+    let currentStep = 1;
+    const TOTAL_STEPS = 4;
 
-function wireAttachNames(){
-  $('attach1Name').addEventListener('input', function(){
-    state.names.attach1 = $('attach1Name').value.trim() || 'Attach1';
-    regenerateCode();
-    buildAttachGrid();
-  });
-  $('attach2Name').addEventListener('input', function(){
-    state.names.attach2 = $('attach2Name').value.trim() || 'Attach2';
-    regenerateCode();
-    buildAttachGrid();
-  });
-}
+    /* ============================================================
+       PYBRICKS BLE SERVICE UUIDs
+    ============================================================ */
+    const PYBRICKS_SERVICE_UUID   = 'c5f50001-8280-46da-89f4-6d8051e4aeef';
+    const PYBRICKS_CONTROL_UUID   = 'c5f50002-8280-46da-89f4-6d8051e4aeef';
+    const PYBRICKS_CAPABILITY_UUID = 'c5f50003-8280-46da-89f4-6d8051e4aeef';
+    const NORDIC_UART_UUID        = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+    const DEVICE_INFO_UUID        = '0000180a-0000-1000-8000-00805f9b34fb';
 
-/* ---------- code generation ----------
-   Protocol (single ASCII line, newline terminated):
-   D <leftSpeed> <rightSpeed>      -- tank: direct per-wheel speed, -1000..1000 (deg/s-ish int)
-   C <driveSpeed> <steerAngle>     -- car: drive speed + steer target angle (-45..45)
-   A1 <speed>                      -- attachment 1 motor, -1000..1000, 0 = stop
-   A2 <speed>                      -- attachment 2 motor
-   S                                -- stop everything immediately
-   Hub parses whitespace-separated tokens per line and drives accordingly.
------------------------------------- */
-function portVarName(g){ return 'motor_' + g; }
+    // Pybricks command/event byte constants
+    const CMD_WRITE_STDIN  = 0x06;
+    const EVT_STATUS       = 0x00;
+    const EVT_WRITE_STDOUT = 0x01;
+    const FLAG_USER_PROGRAM_RUNNING = 1 << 6; // bit 6 = 64
 
-function buildMotorInitLines(){
-  var lines = [];
-  function dirStr(g){ return state.inv[g] ? 'Direction.COUNTERCLOCKWISE' : 'Direction.CLOCKWISE'; }
-  if(state.drive === 'tank'){
-    if(state.ports.left)  lines.push('left_motor = Motor(Port.'+state.ports.left+', '+dirStr('left')+')');
-    if(state.ports.right) lines.push('right_motor = Motor(Port.'+state.ports.right+', '+dirStr('right')+')');
-  } else {
-    if(state.ports.drive) lines.push('drive_motor = Motor(Port.'+state.ports.drive+', '+dirStr('drive')+')');
-    if(state.ports.steer) lines.push('steer_motor = Motor(Port.'+state.ports.steer+', '+dirStr('steer')+')');
-  }
-  if(state.ports.attach1) lines.push('attach1_motor = Motor(Port.'+state.ports.attach1+', '+dirStr('attach1')+')  # '+state.names.attach1);
-  if(state.ports.attach2) lines.push('attach2_motor = Motor(Port.'+state.ports.attach2+', '+dirStr('attach2')+')  # '+state.names.attach2);
-  return lines;
-}
+    /* ============================================================
+       BLE WRITE QUEUE
+       Keeps only the latest pending command to avoid lag buildup.
+       STOP bypasses the queue entirely (see sendStop()).
+    ============================================================ */
+    class BLEQueue {
+      constructor(characteristic) {
+        this.char = characteristic;
+        this.pending = null;    // only the latest command is kept
+        this.sending = false;
+        this.lastSendTime = 0;
+        this.minInterval = 30;  // ms minimum between successive writes
+      }
 
-function regenerateCode(){
-  var initLines = buildMotorInitLines();
-  var driveBlock, missingNote = '';
+      // Encode commandString into Pybricks WRITE_STDIN format and queue it
+      send(commandString) {
+        const text = new TextEncoder().encode(commandString);
+        const msg = new Uint8Array(1 + text.length);
+        msg[0] = CMD_WRITE_STDIN;
+        msg.set(text, 1);
+        // Cap to maxWriteSize (from hub capabilities)
+        const capped = msg.length > ble.maxWriteSize ? msg.slice(0, ble.maxWriteSize) : msg;
+        this.pending = capped;
+        this._flush();
+      }
 
-  if(state.drive === 'tank'){
-    if(!state.ports.left || !state.ports.right) missingNote = '# NOTE: assign both left and right ports in Step 1\n';
-    driveBlock =
-"    elif cmd[0] == 'D' and len(cmd) == 3:\n" +
-"        try:\n" +
-"            l = max(-1000, min(1000, int(cmd[1])))\n" +
-"            r = max(-1000, min(1000, int(cmd[2])))\n" +
-(state.ports.left  ? "            left_motor.run(l)\n" : "            pass  # left motor not configured\n") +
-(state.ports.right ? "            right_motor.run(r)\n" : "") +
-"        except ValueError:\n" +
-"            pass\n";
-  } else {
-    if(!state.ports.drive || !state.ports.steer) missingNote = '# NOTE: assign both drive and steer ports in Step 1\n';
-    driveBlock =
-"    elif cmd[0] == 'C' and len(cmd) == 3:\n" +
-"        try:\n" +
-"            spd = max(-1000, min(1000, int(cmd[1])))\n" +
-"            ang = max(-45, min(45, int(cmd[2])))\n" +
-(state.ports.drive ? "            drive_motor.run(spd)\n" : "            pass  # drive motor not configured\n") +
-(state.ports.steer ? "            steer_motor.track_target(ang)\n" : "") +
-"        except ValueError:\n" +
-"            pass\n";
-  }
+      async _flush() {
+        if (this.sending || !this.pending) return;
+        const now = Date.now();
+        const wait = this.minInterval - (now - this.lastSendTime);
+        if (wait > 0) {
+          setTimeout(() => this._flush(), wait);
+          return;
+        }
+        this.sending = true;
+        const msg = this.pending;
+        this.pending = null;
+        try {
+          await this.char.writeValueWithResponse(msg.buffer);
+        } catch (e) {
+          console.error('BLE write error:', e);
+          showError('Write error: ' + e.message);
+        }
+        this.lastSendTime = Date.now();
+        this.sending = false;
+        if (this.pending) this._flush();
+      }
 
-  var attach1Block = state.ports.attach1 ?
-"    elif cmd[0] == 'A1' and len(cmd) == 2:\n" +
-"        try:\n" +
-"            attach1_motor.dc(max(-100, min(100, int(cmd[1]))))\n" +
-"        except ValueError:\n" +
-"            pass\n" : '';
-
-  var attach2Block = state.ports.attach2 ?
-"    elif cmd[0] == 'A2' and len(cmd) == 2:\n" +
-"        try:\n" +
-"            attach2_motor.dc(max(-100, min(100, int(cmd[1]))))\n" +
-"        except ValueError:\n" +
-"            pass\n" : '';
-
-  var stopLines = [];
-  if(state.drive === 'tank'){
-    if(state.ports.left) stopLines.push('        left_motor.stop()');
-    if(state.ports.right) stopLines.push('        right_motor.stop()');
-  } else {
-    if(state.ports.drive) stopLines.push('        drive_motor.stop()');
-    if(state.ports.steer) stopLines.push('        steer_motor.stop()');
-  }
-  if(state.ports.attach1) stopLines.push('        attach1_motor.stop()');
-  if(state.ports.attach2) stopLines.push('        attach2_motor.stop()');
-  if(stopLines.length === 0) stopLines.push('        pass');
-
-  var code =
-"# HubDriver command receiver - paste into code.pybricks.com and download to hub\n" +
-"# Drivetrain: " + (state.drive === 'tank' ? 'Tank (2 motor)' : 'Car (drive + steer)') + "\n" +
-missingNote +
-"from pybricks.hubs import PrimeHub\n" +
-"from pybricks.pupdevices import Motor\n" +
-"from pybricks.parameters import Port, Direction\n" +
-"from pybricks.tools import wait, StopWatch\n" +
-"import usys\n" +
-"import uselect\n\n" +
-"hub = PrimeHub()\n\n" +
-initLines.join('\n') + (initLines.length ? '\n\n' : '\n') +
-"keyboard = uselect.poll()\n" +
-"keyboard.register(usys.stdin, uselect.POLLIN)\n\n" +
-"watchdog = StopWatch()\n" +
-"WATCHDOG_MS = 500  # auto-stop if no command received for this long\n\n" +
-"def stop_all():\n" +
-stopLines.join('\n') + "\n\n" +
-"buf = ''\n" +
-"stopped_from_timeout = True\n\n" +
-"while True:\n" +
-"    # watchdog: if BLE link drops or app stops sending, kill motors\n" +
-"    if not stopped_from_timeout and watchdog.time() > WATCHDOG_MS:\n" +
-"        stop_all()\n" +
-"        stopped_from_timeout = True\n\n" +
-"    if not keyboard.poll(0):\n" +
-"        continue\n\n" +
-"    ch = usys.stdin.read(1)\n" +
-"    if ch == '\\n':\n" +
-"        line = buf.strip()\n" +
-"        buf = ''\n" +
-"        if not line:\n" +
-"            continue\n" +
-"        cmd = line.split()\n" +
-"        watchdog.reset()\n" +
-"        stopped_from_timeout = False\n" +
-"        if cmd[0] == 'S':\n" +
-"            stop_all()\n" +
-"            stopped_from_timeout = True\n" +
-driveBlock +
-attach1Block +
-attach2Block +
-"    else:\n" +
-"        buf += ch\n" +
-"        if len(buf) > 64:\n" +
-"            buf = ''  # guard against garbage/overflow\n";
-
-  $('genCode').value = code;
-}
-
-/* ---------- copy button ---------- */
-function wireCopy(){
-  $('copyBtn').addEventListener('click', function(){
-    var ta = $('genCode');
-    ta.focus();
-    ta.select();
-    ta.setSelectionRange(0, ta.value.length);
-    var ok = false;
-    try { ok = document.execCommand('copy'); } catch(e){ ok = false; }
-    if(!ok && navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(ta.value).then(function(){
-        flashCopied();
-      }).catch(function(){ showError('Copy failed. Select the text manually and copy.'); });
-      return;
-    }
-    flashCopied();
-  });
-  function flashCopied(){
-    var b = $('copyBtn');
-    var orig = b.textContent;
-    b.textContent = 'Copied!';
-    b.classList.add('btn-copied');
-    setTimeout(function(){ b.textContent = orig; b.classList.remove('btn-copied'); }, 1400);
-  }
-}
-
-/* ---------- BLE connect ---------- */
-var txQueue = [];
-var txBusy = false;
-
-function writeRaw(str){
-  // chunk long lines defensively (shouldn't be needed, commands are tiny)
-  if(!ble.txChar) return Promise.reject(new Error('not connected'));
-  var data = new TextEncoder().encode(str);
-  if(ble.txChar.writeValueWithoutResponse){
-    return ble.txChar.writeValueWithoutResponse(data).catch(function(err){
-      // iOS Bluefy fallback
-      return ble.txChar.writeValue(data);
-    });
-  }
-  return ble.txChar.writeValue(data);
-}
-
-function pumpQueue(){
-  if(txBusy) return;
-  if(txQueue.length === 0) return;
-  txBusy = true;
-  var str = txQueue.shift();
-  writeRaw(str).catch(function(err){
-    showError('BLE write failed: ' + (err && err.message ? err.message : err));
-  }).then(function(){
-    txBusy = false;
-    if(txQueue.length) pumpQueue();
-  });
-}
-
-function sendCommand(str){
-  // keep queue shallow: drop stale frames, always keep latest
-  if(txQueue.length > 2) txQueue.shift();
-  txQueue.push(str + '\n');
-  pumpQueue();
-}
-
-function sendImmediateStop(){
-  // bypass throttle/queue coalescing for safety-critical stop
-  txQueue = ['S\n'];
-  pumpQueue();
-}
-
-function connectBLE(){
-  if(!navigator.bluetooth){
-    showError('Web Bluetooth not available. Use Bluefy on iOS, or Chrome on Android/desktop.');
-    return;
-  }
-  clearError();
-  setStatus('connecting', 'Connecting…');
-
-  navigator.bluetooth.requestDevice({
-    filters: [
-      { services: [PYBRICKS_SERVICE_UUID] },
-      { services: [UART_SERVICE_UUID] }
-    ],
-    optionalServices: [PYBRICKS_SERVICE_UUID, UART_SERVICE_UUID]
-  }).then(function(device){
-    ble.device = device;
-    device.addEventListener('gattserverdisconnected', onDisconnected);
-    return device.gatt.connect();
-  }).then(function(server){
-    ble.server = server;
-    return server.getPrimaryService(UART_SERVICE_UUID);
-  }).then(function(service){
-    return service.getCharacteristic(UART_TX_UUID);
-  }).then(function(ch){
-    ble.txChar = ch;
-    ble.connected = true;
-    setStatus('connected', 'Connected');
-    enterDriveScreen();
-  }).catch(function(err){
-    ble.connected = false;
-    setStatus('error', 'Connection failed');
-    showError('BLE error: ' + (err && err.message ? err.message : err));
-  });
-}
-
-function onDisconnected(){
-  ble.connected = false;
-  ble.txChar = null;
-  setStatus('disconnected', 'Disconnected');
-  showError('Hub disconnected. Tap Reconnect.');
-}
-
-function reconnect(){
-  if(ble.device && ble.device.gatt){
-    clearError();
-    setStatus('connecting', 'Reconnecting…');
-    ble.device.gatt.connect().then(function(server){
-      ble.server = server;
-      return server.getPrimaryService(UART_SERVICE_UUID);
-    }).then(function(service){
-      return service.getCharacteristic(UART_TX_UUID);
-    }).then(function(ch){
-      ble.txChar = ch;
-      ble.connected = true;
-      setStatus('connected', 'Connected');
-    }).catch(function(err){
-      setStatus('error', 'Reconnect failed');
-      showError('Reconnect error: ' + (err && err.message ? err.message : err));
-    });
-  } else {
-    connectBLE();
-  }
-}
-
-/* ---------- drive screen: joystick ---------- */
-var joy = { active:false, x:0, y:0, pointerId:null };
-var lastSendTime = 0;
-var SEND_INTERVAL_MS = 50;
-var speedPct = 70;
-
-function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
-
-function setupJoystick(){
-  var base = $('joyBase');
-  var knob = $('joyKnob');
-  var radius;
-
-  function updateRadius(){ radius = base.clientWidth / 2; }
-  updateRadius();
-  window.addEventListener('resize', updateRadius);
-
-  function getLocal(ev){
-    var rect = base.getBoundingClientRect();
-    var cx = rect.left + rect.width/2;
-    var cy = rect.top + rect.height/2;
-    return { x: ev.clientX - cx, y: ev.clientY - cy };
-  }
-
-  function onDown(ev){
-    if(joy.pointerId !== null) return;
-    joy.pointerId = ev.pointerId;
-    joy.active = true;
-    base.setPointerCapture(ev.pointerId);
-    onMove(ev);
-  }
-  function onMove(ev){
-    if(!joy.active || ev.pointerId !== joy.pointerId) return;
-    var p = getLocal(ev);
-    var dist = Math.sqrt(p.x*p.x + p.y*p.y);
-    var max = radius - 10;
-    if(dist > max){
-      var ratio = max / dist;
-      p.x *= ratio; p.y *= ratio;
-    }
-    knob.style.transform = 'translate(calc(-50% + ' + p.x + 'px), calc(-50% + ' + p.y + 'px))';
-    joy.x = clamp(p.x / max, -1, 1);
-    joy.y = clamp(-p.y / max, -1, 1); // invert y: up = forward = +1
-  }
-  function onUp(ev){
-    if(ev.pointerId !== joy.pointerId) return;
-    joy.active = false;
-    joy.pointerId = null;
-    joy.x = 0; joy.y = 0;
-    knob.style.transform = 'translate(-50%, -50%)';
-    sendImmediateStop();
-  }
-
-  base.addEventListener('pointerdown', onDown);
-  base.addEventListener('pointermove', onMove);
-  base.addEventListener('pointerup', onUp);
-  base.addEventListener('pointercancel', onUp);
-  base.style.touchAction = 'none';
-
-  $('speedSlider').addEventListener('input', function(){
-    speedPct = parseInt($('speedSlider').value, 10);
-    $('speedVal').textContent = speedPct + '%';
-  });
-}
-
-/* drive loop: translate joystick to motor commands at throttled rate */
-var driveLoopHandle = null;
-function startDriveLoop(){
-  if(driveLoopHandle) return;
-  driveLoopHandle = setInterval(function(){
-    if(!ble.connected) return;
-    var now = Date.now();
-    if(now - lastSendTime < SEND_INTERVAL_MS) return;
-
-    if(!joy.active && joy.x === 0 && joy.y === 0){
-      return; // idle, nothing to send (stop already sent on release)
+      // Clear any pending queued command
+      clear() {
+        this.pending = null;
+      }
     }
 
-    lastSendTime = now;
-    var maxSpeed = Math.round(1000 * (speedPct/100));
+    /* ============================================================
+       SEND HELPERS
+    ============================================================ */
 
-    if(state.drive === 'tank'){
-      // arcade mixing
-      var fwd = joy.y, turn = joy.x;
-      var l = clamp(fwd + turn, -1, 1);
-      var r = clamp(fwd - turn, -1, 1);
-      sendCommand('D ' + Math.round(l*maxSpeed) + ' ' + Math.round(r*maxSpeed));
-    } else {
-      var spd = Math.round(joy.y * maxSpeed);
-      var ang = Math.round(joy.x * 45);
-      sendCommand('C ' + spd + ' ' + ang);
+    // Send a command string via the BLE queue (tracks last send time for keepalive)
+    function sendCommand(cmdString) {
+      if (!ble.queue) return;
+      ble.queue.send(cmdString);
+      driveState.lastSendTime = Date.now();
     }
-  }, 20);
-}
-function stopDriveLoop(){
-  if(driveLoopHandle){ clearInterval(driveLoopHandle); driveLoopHandle = null; }
-}
 
-/* ---------- attachment hold buttons ---------- */
-function buildAttachGrid(){
-  var grid = $('attachGrid');
-  grid.innerHTML = '';
-  [1,2].forEach(function(n){
-    var key = 'attach' + n;
-    if(!state.ports[key]) return;
-    var wrap = document.createElement('div');
-    wrap.className = 'attach-ctrl';
-    var name = document.createElement('div');
-    name.className = 'name';
-    name.textContent = state.names[key] || ('Attachment ' + n);
-    wrap.appendChild(name);
+    // Send STOP immediately, bypassing the queue (also clears queued commands)
+    async function sendStop() {
+      if (!ble.controlChar) return;
+      if (ble.queue) ble.queue.clear();
+      const text = new TextEncoder().encode('STOP\n');
+      const msg = new Uint8Array(1 + text.length);
+      msg[0] = CMD_WRITE_STDIN;
+      msg.set(text, 1);
+      try {
+        await ble.controlChar.writeValueWithResponse(msg.buffer);
+      } catch (e) {
+        console.error('STOP write error:', e);
+      }
+      driveState.lastSendTime = Date.now();
+    }
 
-    var row = document.createElement('div');
-    row.className = 'hold-row';
+    /* ============================================================
+       KEEPALIVE
+       Sends "D 0\n" every 400ms if no other drive command was sent
+       in the last 350ms, so the hub watchdog doesn't fire.
+    ============================================================ */
+    function startKeepalive() {
+      stopKeepalive();
+      driveState.keepaliveInterval = setInterval(() => {
+        if (!ble.connected) return;
+        const idle = Date.now() - driveState.lastSendTime;
+        if (idle > 350) {
+          sendCommand('D 0\n');
+        }
+      }, 400);
+    }
 
-    var upBtn = makeHoldButton('\u25B2', function(){ sendCommand(key.toUpperCase().replace('ATTACH','A') + ' 70'); },
-                                function(){ sendCommand(key.toUpperCase().replace('ATTACH','A') + ' 0'); });
-    var downBtn = makeHoldButton('\u25BC', function(){ sendCommand(key.toUpperCase().replace('ATTACH','A') + ' -70'); },
-                                  function(){ sendCommand(key.toUpperCase().replace('ATTACH','A') + ' 0'); });
-    row.appendChild(upBtn);
-    row.appendChild(downBtn);
-    wrap.appendChild(row);
-    grid.appendChild(wrap);
-  });
-}
+    function stopKeepalive() {
+      if (driveState.keepaliveInterval) {
+        clearInterval(driveState.keepaliveInterval);
+        driveState.keepaliveInterval = null;
+      }
+    }
 
-function makeHoldButton(label, onStart, onEnd){
-  var btn = document.createElement('button');
-  btn.className = 'hold-btn';
-  btn.textContent = label;
-  btn.style.touchAction = 'none';
-  var activePointer = null;
+    /* ============================================================
+       BLE CONNECTION
+    ============================================================ */
+    async function connectBLE() {
+      if (!navigator.bluetooth) {
+        showError('Web Bluetooth is not available in this browser. Use Bluefy on iOS or Chrome on Android/desktop.');
+        return;
+      }
 
-  function start(ev){
-    if(activePointer !== null) return;
-    activePointer = ev.pointerId;
-    btn.classList.add('pressed');
-    btn.setPointerCapture(ev.pointerId);
-    onStart();
-  }
-  function end(ev){
-    if(ev.pointerId !== activePointer) return;
-    activePointer = null;
-    btn.classList.remove('pressed');
-    onEnd();
-  }
-  btn.addEventListener('pointerdown', start);
-  btn.addEventListener('pointerup', end);
-  btn.addEventListener('pointercancel', end);
-  btn.addEventListener('pointerleave', function(ev){ if(ev.pointerId === activePointer) end(ev); });
-  return btn;
-}
+      setBLEStatus('connecting');
+      hideError();
 
-/* ---------- e-stop ---------- */
-function wireEstop(){
-  var btn = $('estop');
-  btn.style.touchAction = 'none';
-  function trigger(ev){
-    ev.preventDefault();
-    sendImmediateStop();
-    joy.x = 0; joy.y = 0; joy.active = false; joy.pointerId = null;
-    $('joyKnob').style.transform = 'translate(-50%, -50%)';
-  }
-  btn.addEventListener('pointerdown', trigger);
-}
+      try {
+        // Request the Pybricks device
+        ble.device = await navigator.bluetooth.requestDevice({
+          filters: [{ services: [PYBRICKS_SERVICE_UUID] }],
+          optionalServices: [
+            PYBRICKS_SERVICE_UUID,
+            DEVICE_INFO_UUID,
+            NORDIC_UART_UUID
+          ]
+        });
 
-/* ---------- screen transitions ---------- */
-function enterDriveScreen(){
-  buildAttachGrid();
-  $('driveScreen').classList.add('show');
-  startDriveLoop();
-}
-function exitDriveScreen(){
-  $('driveScreen').classList.remove('show');
-  stopDriveLoop();
-  sendImmediateStop();
-}
+        ble.device.addEventListener('gattserverdisconnected', onDisconnected);
 
-/* ---------- global safety: stop on backgrounding ---------- */
-document.addEventListener('visibilitychange', function(){
-  if(document.hidden && ble.connected) sendImmediateStop();
-});
-window.addEventListener('pagehide', function(){
-  if(ble.connected) sendImmediateStop();
-});
+        // Connect to GATT server
+        ble.server = await ble.device.gatt.connect();
 
-/* ---------- wire up ---------- */
-function init(){
-  PORTS.forEach(function(){});
-  ['left','right','drive','steer','attach1','attach2'].forEach(buildPortGroup);
-  refreshPortUI();
-  wireDriveChoice();
-  wireInvertButtons();
-  wireAttachNames();
-  wireCopy();
-  setupJoystick();
-  wireEstop();
+        // Wait for the BLE/OS stack to settle (documented Pybricks requirement)
+        await new Promise(r => setTimeout(r, 1000));
 
-  $('connectBtn').addEventListener('click', connectBLE);
-  $('reconnectBtn').addEventListener('click', reconnect);
-  $('backBtn').addEventListener('click', exitDriveScreen);
+        // Get Pybricks service
+        ble.service = await ble.server.getPrimaryService(PYBRICKS_SERVICE_UUID);
 
-  regenerateCode();
-  setStatus('disconnected', 'Disconnected');
+        // Try to read hub capabilities (max write size)
+        try {
+          ble.capChar = await ble.service.getCharacteristic(PYBRICKS_CAPABILITY_UUID);
+          const capVal = await ble.capChar.readValue();
+          ble.maxWriteSize = capVal.getUint16(0, true);
+          console.log('Hub max write size:', ble.maxWriteSize);
+        } catch (e) {
+          console.warn('Could not read hub capabilities, using default maxWriteSize=20', e);
+          ble.maxWriteSize = 20;
+        }
 
-  // prevent iOS rubber-band scroll / pinch zoom globally
-  document.addEventListener('touchmove', function(e){
-    if(e.target.closest('textarea')) return;
-    e.preventDefault();
-  }, { passive:false });
-  document.addEventListener('gesturestart', function(e){ e.preventDefault(); });
-}
+        // Get the control/event characteristic
+        ble.controlChar = await ble.service.getCharacteristic(PYBRICKS_CONTROL_UUID);
 
-document.addEventListener('DOMContentLoaded', init);
-})();
-</script>
+        // Critical Pybricks/Chromium bug workaround: stop then start notifications
+        try {
+          await ble.controlChar.stopNotifications();
+        } catch (e) {
+          // May throw if notifications were never started — that's fine
+        }
+        await ble.controlChar.startNotifications();
+        ble.controlChar.addEventListener('characteristicvaluechanged', onHubEvent);
+
+        // Set up the write queue
+        ble.queue = new BLEQueue(ble.controlChar);
+        ble.connected = true;
+
+        setBLEStatus('connected');
+        startKeepalive();
+
+        // Update connect button
+        const btn = document.getElementById('connectBtn');
+        btn.textContent = 'Disconnect';
+
+      } catch (e) {
+        console.error('BLE connect error:', e);
+        showError('Connection failed: ' + (e.message || String(e)));
+        setBLEStatus('error');
+        // Reset state
+        ble.device = null;
+        ble.server = null;
+        ble.service = null;
+        ble.controlChar = null;
+        ble.connected = false;
+        ble.queue = null;
+        document.getElementById('connectBtn').textContent = 'Connect';
+      }
+    }
+
+    // Handle voluntary disconnect
+    async function disconnectBLE() {
+      stopKeepalive();
+      if (ble.controlChar) {
+        try { await ble.controlChar.stopNotifications(); } catch (_) {}
+      }
+      if (ble.server && ble.server.connected) {
+        try { ble.device.gatt.disconnect(); } catch (_) {}
+      }
+      ble.connected = false;
+      ble.programRunning = false;
+      ble.queue = null;
+      ble.device = null;
+      ble.server = null;
+      ble.service = null;
+      ble.controlChar = null;
+      setBLEStatus('disconnected');
+      document.getElementById('connectBtn').textContent = 'Connect';
+    }
+
+    // Called when the hub disconnects unexpectedly
+    function onDisconnected() {
+      console.warn('Hub disconnected');
+      stopKeepalive();
+      ble.connected = false;
+      ble.programRunning = false;
+      ble.queue = null;
+      setBLEStatus('disconnected');
+      showError('Hub disconnected — tap Connect to reconnect');
+      document.getElementById('connectBtn').textContent = 'Connect';
+      // Reset drive state displays
+      updateSteerDisplay(0);
+      updateSpeedDisplay(0);
+    }
+
+    // Parse incoming hub events (StatusReport, WriteStdout)
+    function onHubEvent(event) {
+      const data = event.target.value; // DataView
+      if (!data || data.byteLength < 1) return;
+
+      const eventType = data.getUint8(0);
+
+      if (eventType === EVT_STATUS) {
+        // StatusReport: bytes 1-4 = uint32 LE flags
+        if (data.byteLength >= 5) {
+          const flags = data.getUint32(1, true);
+          const wasRunning = ble.programRunning;
+          ble.programRunning = (flags & FLAG_USER_PROGRAM_RUNNING) !== 0;
+          if (ble.programRunning !== wasRunning) {
+            setBLEStatus(ble.programRunning ? 'running' : 'connected');
+          }
+        }
+      } else if (eventType === EVT_WRITE_STDOUT) {
+        // WriteStdout: bytes 1+ are UTF-8 text from hub
+        if (data.byteLength > 1) {
+          const text = new TextDecoder().decode(data.buffer.slice(1));
+          console.log('Hub stdout:', text.trim());
+        }
+      }
+    }
+
+    // Connect/Disconnect button handler
+    function handleConnectBtn() {
+      if (ble.connected) {
+        disconnectBLE();
+      } else {
+        connectBLE();
+      }
+    }
+
+    /* ============================================================
+       BLE STATUS UI
+    ============================================================ */
+    function setBLEStatus(state) {
+      const dot = document.getElementById('bleDot');
+      const label = document.getElementById('bleLabel');
+
+      dot.className = 'ble-dot';
+
+      switch (state) {
+        case 'disconnected':
+          label.textContent = 'Disconnected';
+          break;
+        case 'connecting':
+          dot.classList.add('connecting');
+          label.textContent = 'Connecting…';
+          break;
+        case 'connected':
+          dot.classList.add('connected');
+          label.textContent = 'Connected';
+          break;
+        case 'running':
+          dot.classList.add('running');
+          label.textContent = '▶ Running';
+          break;
+        case 'error':
+          dot.classList.add('error');
+          label.textContent = 'Error';
+          break;
+      }
+    }
+
+    /* ============================================================
+       ERROR BANNER
+    ============================================================ */
+    function showError(msg) {
+      const banner = document.getElementById('errorBanner');
+      banner.textContent = '⚠️ ' + msg;
+      banner.classList.add('visible');
+    }
+
+    function hideError() {
+      document.getElementById('errorBanner').classList.remove('visible');
+    }
+
+    /* ============================================================
+       JOYSTICK — Pointer Events (1-axis: horizontal only)
+    ============================================================ */
+    (function initJoystick() {
+      const track = document.getElementById('joystickTrack');
+      const thumb = document.getElementById('joystickThumb');
+      const container = document.getElementById('joystickContainer');
+
+      let activePointerId = null;
+      let trackRect = null;
+      let centerX = 0;
+      let radius = 0;
+
+      function getRadius() {
+        const rect = track.getBoundingClientRect();
+        return rect.width / 2;
+      }
+
+      function onJoyDown(e) {
+        e.preventDefault();
+        if (activePointerId !== null) return; // only one pointer
+        activePointerId = e.pointerId;
+        track.setPointerCapture(e.pointerId);
+        trackRect = track.getBoundingClientRect();
+        centerX = trackRect.left + trackRect.width / 2;
+        radius = trackRect.width / 2;
+        thumb.classList.remove('snapping');
+        driveState.joystickActive = true;
+        updateJoystick(e.clientX);
+      }
+
+      function onJoyMove(e) {
+        e.preventDefault();
+        if (e.pointerId !== activePointerId) return;
+        updateJoystick(e.clientX);
+      }
+
+      function onJoyUp(e) {
+        e.preventDefault();
+        if (e.pointerId !== activePointerId) return;
+        activePointerId = null;
+        driveState.joystickActive = false;
+        snapJoystickCenter();
+        driveState.steerAngle = 0;
+        updateSteerDisplay(0);
+        sendCommand('S 0\n');
+      }
+
+      function updateJoystick(clientX) {
+        let offsetX = clientX - centerX;
+        // Clamp to radius
+        offsetX = Math.max(-radius, Math.min(radius, offsetX));
+
+        // Position the thumb (only horizontal axis moves)
+        const halfTrack = radius; // thumb center range = radius
+        const thumbX = halfTrack + offsetX; // px from left edge of track
+        const thumbY = halfTrack; // always vertical center
+        thumb.style.transform = `translate(calc(${thumbX}px - 50%), calc(${thumbY}px - 50%))`;
+
+        // Map to steering angle
+        const maxSteer = config.maxSteer || 20;
+        const steer = Math.round((offsetX / radius) * maxSteer);
+        driveState.steerAngle = steer;
+        updateSteerDisplay(steer);
+        sendCommand('S ' + steer + '\n');
+      }
+
+      function snapJoystickCenter() {
+        thumb.classList.add('snapping');
+        thumb.style.transform = 'translate(-50%, -50%)';
+      }
+
+      track.addEventListener('pointerdown',   onJoyDown);
+      track.addEventListener('pointermove',   onJoyMove);
+      track.addEventListener('pointerup',     onJoyUp);
+      track.addEventListener('pointercancel', onJoyUp);
+    })();
+
+    function updateSteerDisplay(angle) {
+      document.getElementById('steerDisplay').textContent = angle + '°';
+    }
+
+    function updateSpeedDisplay(speed) {
+      document.getElementById('speedDisplay').textContent = speed;
+    }
+
+    /* ============================================================
+       DRIVE BUTTONS — Forward / Reverse (hold to drive)
+    ============================================================ */
+    (function initDriveButtons() {
+      const DRIVE_SPEED = 600;
+
+      const btnForward = document.getElementById('btnForward');
+      const btnReverse = document.getElementById('btnReverse');
+
+      function onDriveDown(e, direction) {
+        e.preventDefault();
+        this.setPointerCapture(e.pointerId);
+        this.classList.add('pressed');
+        const speed = direction === 'forward' ? DRIVE_SPEED : -DRIVE_SPEED;
+        driveState.driveSpeed = speed;
+        updateSpeedDisplay(speed);
+        sendCommand('D ' + speed + '\n');
+        if (direction === 'forward') driveState.forwardActive = true;
+        else driveState.reverseActive = true;
+      }
+
+      function onDriveUp(e, direction) {
+        e.preventDefault();
+        this.classList.remove('pressed');
+        driveState.driveSpeed = 0;
+        updateSpeedDisplay(0);
+        if (direction === 'forward') driveState.forwardActive = false;
+        else driveState.reverseActive = false;
+        // Immediately stop drive and queue a D 0
+        sendStop().then(() => sendCommand('D 0\n'));
+      }
+
+      btnForward.addEventListener('pointerdown',   function(e) { onDriveDown.call(this, e, 'forward'); });
+      btnForward.addEventListener('pointerup',     function(e) { onDriveUp.call(this, e, 'forward'); });
+      btnForward.addEventListener('pointercancel', function(e) { onDriveUp.call(this, e, 'forward'); });
+
+      btnReverse.addEventListener('pointerdown',   function(e) { onDriveDown.call(this, e, 'reverse'); });
+      btnReverse.addEventListener('pointerup',     function(e) { onDriveUp.call(this, e, 'reverse'); });
+      btnReverse.addEventListener('pointercancel', function(e) { onDriveUp.call(this, e, 'reverse'); });
+    })();
+
+    /* ============================================================
+       ATTACHMENT BUTTON — Hold to run, release to stop
+    ============================================================ */
+    (function initAttachButton() {
+      const btn = document.getElementById('attachBtn');
+
+      btn.addEventListener('pointerdown', function(e) {
+        e.preventDefault();
+        this.setPointerCapture(e.pointerId);
+        this.classList.add('pressed');
+        driveState.attachActive = true;
+        sendCommand('A 100\n');
+      });
+
+      function onAttachUp(e) {
+        e.preventDefault();
+        btn.classList.remove('pressed');
+        driveState.attachActive = false;
+        sendCommand('A 0\n');
+      }
+
+      btn.addEventListener('pointerup',     onAttachUp);
+      btn.addEventListener('pointercancel', onAttachUp);
+    })();
+
+    /* ============================================================
+       STOP BUTTON — Immediate STOP, bypasses queue
+    ============================================================ */
+    (function initStopButton() {
+      const btn = document.getElementById('stopBtn');
+
+      btn.addEventListener('pointerdown', function(e) {
+        e.preventDefault();
+        // Clear drive state
+        driveState.driveSpeed = 0;
+        driveState.attachActive = false;
+        driveState.forwardActive = false;
+        driveState.reverseActive = false;
+        updateSpeedDisplay(0);
+        // Remove any pressed styles on drive buttons
+        document.getElementById('btnForward').classList.remove('pressed');
+        document.getElementById('btnReverse').classList.remove('pressed');
+        document.getElementById('attachBtn').classList.remove('pressed');
+        // Send STOP immediately
+        sendStop();
+      });
+    })();
+
+    /* ============================================================
+       PREVENT SCROLL/ZOOM ON DRIVE SCREEN
+    ============================================================ */
+    document.getElementById('screen-drive').addEventListener('touchstart', e => {
+      e.preventDefault();
+    }, { passive: false });
+
+    document.getElementById('screen-drive').addEventListener('touchmove', e => {
+      e.preventDefault();
+    }, { passive: false });
+
+    /* ============================================================
+       VISIBILITY CHANGE — pause keepalive & send STOP when hidden
+    ============================================================ */
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        stopKeepalive();
+        if (ble.connected) {
+          sendStop();
+        }
+      } else {
+        if (ble.connected) {
+          startKeepalive();
+        }
+      }
+    });
+
+    /* ============================================================
+       SETTINGS MODAL
+    ============================================================ */
+    function openSettingsModal() {
+      document.getElementById('settingsModal').classList.add('open');
+    }
+
+    function closeSettingsModal(e) {
+      if (e && e.target !== document.getElementById('settingsModal')) return;
+      document.getElementById('settingsModal').classList.remove('open');
+    }
+
+    function goToSetup() {
+      document.getElementById('settingsModal').classList.remove('open');
+      showScreen('setup');
+      currentStep = 1;
+      loadConfigIntoWizard();
+      renderStep(1);
+    }
+
+    function clearConfigAndSetup() {
+      if (confirm('Reset all settings? This cannot be undone.')) {
+        localStorage.removeItem('hubdriver_config');
+        config = { ...DEFAULT_CONFIG };
+        document.getElementById('settingsModal').classList.remove('open');
+        applyAccentColor(config.accentColor);
+        currentStep = 1;
+        loadConfigIntoWizard();
+        showScreen('setup');
+        renderStep(1);
+      }
+    }
+
+    /* ============================================================
+       SCREEN MANAGEMENT
+    ============================================================ */
+    function showScreen(name) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      document.getElementById('screen-' + name).classList.add('active');
+    }
+
+    /* ============================================================
+       SETUP WIZARD — Step navigation
+    ============================================================ */
+    function renderStep(step) {
+      // Show/hide panels
+      for (let i = 1; i <= TOTAL_STEPS; i++) {
+        const panel = document.getElementById('step-' + i);
+        panel.classList.toggle('active', i === step);
+      }
+
+      // Update stepper dots and lines
+      for (let i = 1; i <= TOTAL_STEPS; i++) {
+        const dot = document.getElementById('dot-' + i);
+        dot.classList.remove('active', 'done');
+        if (i < step) dot.classList.add('done');
+        else if (i === step) dot.classList.add('active');
+        if (i < TOTAL_STEPS) {
+          const line = document.getElementById('line-' + i);
+          line.classList.toggle('done', i < step);
+        }
+      }
+
+      // Show/hide Back button
+      const btnBack = document.getElementById('btnBack');
+      const btnNext = document.getElementById('btnNext');
+      btnBack.classList.toggle('hidden', step === 1);
+
+      // Label the Next button
+      if (step === TOTAL_STEPS) {
+        btnNext.textContent = '🚗 Connect & Drive';
+      } else {
+        btnNext.textContent = 'Next →';
+      }
+
+      // If entering step 4, generate the hub code
+      if (step === 4) {
+        collectConfigFromWizard();
+        document.getElementById('hubCodeTextarea').value = generateHubCode();
+      }
+    }
+
+    function wizardNext() {
+      if (currentStep < TOTAL_STEPS) {
+        collectConfigFromWizard();
+        currentStep++;
+        renderStep(currentStep);
+      } else {
+        // Final step — save and go to drive screen
+        collectConfigFromWizard();
+        saveConfig();
+        applyAccentColor(config.accentColor);
+        applyConfigToDriveScreen();
+        showScreen('drive');
+      }
+    }
+
+    function wizardBack() {
+      if (currentStep > 1) {
+        currentStep--;
+        renderStep(currentStep);
+      }
+    }
+
+    /* ============================================================
+       WIZARD FIELD → CONFIG SYNC
+    ============================================================ */
+    function collectConfigFromWizard() {
+      config.portLeftDrive   = document.getElementById('portLeftDrive').value;
+      config.portRightDrive  = document.getElementById('portRightDrive').value;
+      config.portSteering    = document.getElementById('portSteering').value;
+      config.portAttachment  = document.getElementById('portAttachment').value;
+      config.invertLeftDrive  = document.getElementById('invertLeftDrive').checked;
+      config.invertRightDrive = document.getElementById('invertRightDrive').checked;
+      config.invertSteering   = document.getElementById('invertSteering').checked;
+      config.invertAttachment = document.getElementById('invertAttachment').checked;
+      config.maxSteer    = parseInt(document.getElementById('maxSteer').value, 10) || 20;
+      config.attachName  = document.getElementById('attachName').value.trim() || 'Arm';
+      config.accentColor = document.getElementById('accentColor').value;
+    }
+
+    function loadConfigIntoWizard() {
+      document.getElementById('portLeftDrive').value   = config.portLeftDrive;
+      document.getElementById('portRightDrive').value  = config.portRightDrive;
+      document.getElementById('portSteering').value    = config.portSteering;
+      document.getElementById('portAttachment').value  = config.portAttachment;
+      document.getElementById('invertLeftDrive').checked  = config.invertLeftDrive;
+      document.getElementById('invertRightDrive').checked = config.invertRightDrive;
+      document.getElementById('invertSteering').checked   = config.invertSteering;
+      document.getElementById('invertAttachment').checked = config.invertAttachment;
+      document.getElementById('maxSteer').value    = config.maxSteer;
+      document.getElementById('attachName').value  = config.attachName;
+      document.getElementById('accentColor').value = config.accentColor;
+      document.getElementById('colorSwatch').style.background = config.accentColor;
+    }
+
+    /* ============================================================
+       COLOR PICKER LIVE PREVIEW
+    ============================================================ */
+    document.getElementById('accentColor').addEventListener('input', function() {
+      const color = this.value;
+      document.getElementById('colorSwatch').style.background = color;
+      applyAccentColor(color);
+    });
+
+    function applyAccentColor(color) {
+      document.documentElement.style.setProperty('--accent', color);
+      // Compute a simple darker shade for hover/active states
+      document.documentElement.style.setProperty('--accent-dark', darkenColor(color, 0.2));
+    }
+
+    // Darken a hex color by a fraction (0..1)
+    function darkenColor(hex, amount) {
+      const num = parseInt(hex.replace('#', ''), 16);
+      const r = Math.max(0, Math.round((num >> 16) * (1 - amount)));
+      const g = Math.max(0, Math.round(((num >> 8) & 0xFF) * (1 - amount)));
+      const b = Math.max(0, Math.round((num & 0xFF) * (1 - amount)));
+      return '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
+    }
+
+    /* ============================================================
+       CONFIG PERSISTENCE (localStorage)
+    ============================================================ */
+    function saveConfig() {
+      try {
+        localStorage.setItem('hubdriver_config', JSON.stringify(config));
+      } catch (e) {
+        console.warn('Could not save config:', e);
+      }
+    }
+
+    function loadConfig() {
+      try {
+        const raw = localStorage.getItem('hubdriver_config');
+        if (raw) {
+          const saved = JSON.parse(raw);
+          config = { ...DEFAULT_CONFIG, ...saved };
+          return true;
+        }
+      } catch (e) {
+        console.warn('Could not load config:', e);
+      }
+      return false;
+    }
+
+    /* ============================================================
+       APPLY CONFIG TO DRIVE SCREEN UI
+    ============================================================ */
+    function applyConfigToDriveScreen() {
+      document.getElementById('attachBtn').textContent = config.attachName || 'Arm';
+    }
+
+    /* ============================================================
+       HUB CODE GENERATION
+       Generates a MicroPython program string based on current config.
+    ============================================================ */
+    function generateHubCode() {
+      const c = config;
+
+      // Build inversion argument strings (empty string if not inverted)
+      function invertArg(isInverted) {
+        return isInverted ? ', positive_direction=Direction.COUNTERCLOCKWISE' : '';
+      }
+
+      const leftInvert  = invertArg(c.invertLeftDrive);
+      const rightInvert = invertArg(c.invertRightDrive);
+      const steerInvert = invertArg(c.invertSteering);
+      const attachInvert = invertArg(c.invertAttachment);
+
+      return `from pybricks.hubs import PrimeHub
+from pybricks.pupdevices import Motor
+from pybricks.parameters import Port, Direction, Stop
+from pybricks.tools import wait
+import sys
+import select
+
+hub = PrimeHub()
+
+# Motors - configured from HubDriver app
+left_drive = Motor(Port.${c.portLeftDrive}${leftInvert})
+right_drive = Motor(Port.${c.portRightDrive}${rightInvert})
+steering = Motor(Port.${c.portSteering}${steerInvert})
+attachment = Motor(Port.${c.portAttachment}${attachInvert})
+
+MAX_STEER = ${c.maxSteer}
+WATCHDOG_MS = 500
+
+# Center steering on start
+steering.run_target(200, 0, then=Stop.HOLD)
+
+def parse_command(line):
+    parts = line.strip().split()
+    if not parts:
+        return
+    cmd = parts[0]
+    if cmd == 'D' and len(parts) == 2:
+        speed = int(parts[1])
+        speed = max(-1000, min(1000, speed))
+        left_drive.run(speed)
+        right_drive.run(speed)
+    elif cmd == 'S' and len(parts) == 2:
+        angle = int(parts[1])
+        angle = max(-MAX_STEER, min(MAX_STEER, angle))
+        steering.run_target(500, angle, wait=False)
+    elif cmd == 'A' and len(parts) == 2:
+        duty = int(parts[1])
+        duty = max(-100, min(100, duty))
+        attachment.dc(duty)
+    elif cmd == 'STOP':
+        left_drive.stop()
+        right_drive.stop()
+        steering.run_target(200, 0, then=Stop.HOLD, wait=False)
+        attachment.stop()
+
+buf = ''
+last_cmd_time = hub.system.time()
+
+while True:
+    # Check watchdog - stop motors if no command for WATCHDOG_MS
+    if hub.system.time() - last_cmd_time > WATCHDOG_MS:
+        left_drive.stop()
+        right_drive.stop()
+        attachment.stop()
+        last_cmd_time = hub.system.time()
+
+    # Read stdin for incoming commands
+    readable, _, _ = select.select([sys.stdin], [], [], 0)
+    if readable:
+        chunk = sys.stdin.read(64)
+        if chunk:
+            buf += chunk
+            last_cmd_time = hub.system.time()
+            while '\\n' in buf:
+                line, buf = buf.split('\\n', 1)
+                parse_command(line)
+
+    wait(10)
+`;
+    }
+
+    /* ============================================================
+       COPY CODE BUTTON
+    ============================================================ */
+    document.getElementById('copyCodeBtn').addEventListener('click', async function() {
+      const textarea = document.getElementById('hubCodeTextarea');
+      try {
+        await navigator.clipboard.writeText(textarea.value);
+        this.textContent = '✓ Copied!';
+        setTimeout(() => { this.textContent = 'Copy'; }, 2000);
+      } catch (e) {
+        // Fallback for browsers without clipboard API
+        textarea.select();
+        document.execCommand('copy');
+        this.textContent = '✓ Copied!';
+        setTimeout(() => { this.textContent = 'Copy'; }, 2000);
+      }
+    });
+
+    /* ============================================================
+       APP INITIALIZATION
+    ============================================================ */
+    function init() {
+      const hasConfig = loadConfig();
+
+      if (hasConfig) {
+        // Saved config found — go straight to drive screen
+        applyAccentColor(config.accentColor);
+        applyConfigToDriveScreen();
+        showScreen('drive');
+      } else {
+        // No config — show setup wizard
+        applyAccentColor(config.accentColor);
+        loadConfigIntoWizard();
+        showScreen('setup');
+        renderStep(1);
+      }
+    }
+
+    // Kick off
+    init();
+  </script>
 </body>
 </html>
